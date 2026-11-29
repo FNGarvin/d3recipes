@@ -1,20 +1,22 @@
 // Copyright 2026 FNG. Use, modification and redistribution are permitted under the conditions in LICENSE:
 // credit the source, and visibly link to the site or repository if you use its outputs in a user-facing application.
-// Prepared builds: the side/top navigation and the per-build recipe pages. Reads premade_sc.json / premade_hc.json
-// (see export_premade.py); needs no wasm, so it is usable before the search engine has finished loading.
-import { statName, statAbbr, CLASS_NAMES, SLOT_NAMES, materials, itemName } from "./stats.js?v=8c1f136b43";
-import { stepsHtml, matsHtml, tooltipRows, savedList, requestHash } from "./recipe.js?v=8c1f136b43";
-import { esc } from "./ui.js?v=8c1f136b43";
+// Prepared builds: the side/top navigation and the per-build recipe pages. Reads premade_s<season>_<sc|hc>.json for the chosen
+// season and mode, when seasons.json lists one (written by core/src/bin/precons.rs); needs no wasm, so it is usable before the search engine has finished loading.
+import { statName, statAbbr, CLASS_NAMES, SLOT_NAMES, materials, itemName } from "./stats.js?v=1342cf3440";
+import { stepsHtml, matsHtml, tooltipRows, savedList, requestHash } from "./recipe.js?v=1342cf3440";
+import { esc } from "./ui.js?v=1342cf3440";
+import { ready as seasonsReady, hasList } from "./seasons.js?v=1342cf3440";
 
 const $ = (id) => document.getElementById(id);
 const V = new URL(import.meta.url).searchParams.get("v");
 const qs = V && V !== "0" ? `?v=${V}` : "";
 
-const cache = {};                 // "sc" | "hc" -> Promise<{season, builds}>
+const cache = {};                 // "s40_sc" | "s40_hc" | ... -> Promise<{season, builds}>
 let route = "search";             // "search" (the start page) | "staples" | build id
 let current = null;               // loaded data for the active mode
 
 const modeKey = () => ($("hc").value === "1" ? "hc" : "sc");
+const seasonNow = () => Math.max(1, Math.round(+$("season").value || 40));
 const className = (c) => { const t = typeof window !== "undefined" && window.t ? window.t(c) : c; return t !== c ? t : (CLASS_NAMES[c] || c); };
 // like className, but for the raw `Chest`/`Amulet`/… keys SLOT_NAMES and the i18n dictionaries share; falls back to the English name
 const slotName = (s) => { const t = typeof window !== "undefined" && window.t ? window.t(s) : s; return t !== s ? t : (SLOT_NAMES[s] || s); };
@@ -26,7 +28,7 @@ const heroName = (c) => className(CLASS_ORDER[c]);
 
 function load(key) {
   if (!cache[key]) {
-    cache[key] = fetch(`./premade_${key}.json${qs}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    cache[key] = fetch(`./premade_${key}.json${qs}`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .catch((e) => { delete cache[key]; throw e; });
   }
   return cache[key];
@@ -161,8 +163,8 @@ function salvageHtml(data) {
 
 // ---------- navigation ----------
 
-// the lists are rolled for one season; for any other season they would not match, so they are not offered
-const listed = (data) => (Math.max(1, Math.round(+$("season").value || 40))) === data.season;
+// each list is rolled for one season; for any other season it would not match, so it is not offered
+const listed = (data) => !data.none && seasonNow() === data.season;
 
 // Sidebar entries are real links, so Open in new tab works; a plain click is still handled here (see the nav click handler).
 const hrefOf = (id) => (id === "search" ? location.pathname + location.search : "#" + encodeURIComponent(id));
@@ -237,17 +239,26 @@ function fromHash() {
 }
 
 // The saved mode lives in localStorage and app.js restores it only after the search engine has loaded, which is after the first
-// refresh() below has already picked a file. Restore it here first, so a cold start with Hardcore saved loads premade_hc.json.
+// refresh() below has already picked a file. Restore it here first, so a cold start with Hardcore saved loads the hardcore list.
 function restoreMode() {
   let saved = null;
   try { saved = localStorage.getItem("d3r-hc"); } catch (e) { /* storage blocked: keep the page's own value */ }
   if (saved === "0" || saved === "1") $("hc").value = saved;
 }
 
+// Loads the list for the season and mode chosen now; a season without one gets an empty stand-in, so the nav says so.
+// A later call (the visitor typing a season) wins over an earlier one still loading.
+let ticket = 0;
 async function refresh() {
+  const mine = ++ticket;
   try {
-    current = await load(modeKey());
+    const doc = await seasonsReady;
+    const season = seasonNow(), mode = modeKey();
+    const next = hasList(doc, season, mode) ? await load(`s${season}_${mode}`) : { season, none: true, builds: [], staples: [], salvage: [] };
+    if (mine !== ticket) return;
+    current = next;
   } catch (e) {
+    if (mine !== ticket) return;
     $("nav").innerHTML = `<span class="small">${window.t('couldNotLoadPrepared', { e: esc(e.message) })}</span>`;
     fromHash();
     show();   // the search and saved views need no prepared data
@@ -285,7 +296,7 @@ window.addEventListener("d3-saved", show);
 window.addEventListener("d3-navigate", event => go(event.detail));
 window.addEventListener("popstate", () => { fromHash(); show(); });
 $("hc").addEventListener("change", refresh);
-$("season").addEventListener("input", show);
+$("season").addEventListener("input", refresh);
 // nav is empty until the data arrives; the search view alone must work if the fetch fails, so show it at once.
 restoreMode();
 fromHash();

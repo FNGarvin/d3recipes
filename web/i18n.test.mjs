@@ -177,7 +177,7 @@ test('every stat the engine can offer on an item has a name in every language',a
 });
 test('every slot title the prepared builds use has a name in every language',async()=>{
   const slots=new Set();
-  for(const f of ['premade_sc.json','premade_hc.json']){
+  for(const f of readdirSync(new URL('./',import.meta.url)).filter(n=>/^premade_s\d+_(sc|hc)\.json$/.test(n))){
     const walk=o=>{if(Array.isArray(o))o.forEach(walk);else if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if(k==='slot'&&typeof v==='string')slots.add(v);else walk(v);}};
     walk(JSON.parse(await readFile(new URL('./'+f,import.meta.url),'utf8')));
   }

@@ -49,7 +49,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `web/` | 静态网站（`index.html`、`app.js`、`builds.js`、`recipe.js`、`stats.js`、`i18n.js`、`worker.js`、`icons/`）、游戏数据表（`data.json`）、预生成的配方（`premade_sc.json`、`premade_hc.json`）以及编译好的 WebAssembly（`pkg/`） |
+| `web/` | 静态网站（`index.html`、`app.js`、`builds.js`、`recipe.js`、`stats.js`、`i18n.js`、`worker.js`、`icons/`）、游戏数据表（`data.json`）、预生成的配方（`premade_s<赛季>_<sc|hc>.json`，由 `seasons.json` 列出，该文件也记录默认赛季的切换时间）以及编译好的 WebAssembly（`pkg/`） |
 | `core/` | Rust crate：模型（`sim.rs`）、搜索（`plan.rs`）、数据表加载（`data.rs`）、wasm 接口（`lib.rs`）和测试 |
 | `testdata/` | 测试使用的预期结果 |
 | `docs/` | README 横幅和演示 |

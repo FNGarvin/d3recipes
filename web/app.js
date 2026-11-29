@@ -1,10 +1,11 @@
-import {baseQuery,pickHits} from "./search-settings.js?v=8c1f136b43";
+import {baseQuery,pickHits} from "./search-settings.js?v=1342cf3440";
 // Copyright 2026 FNG. Use, modification and redistribution are permitted under the conditions in LICENSE:
 // credit the source, and visibly link to the site or repository if you use its outputs in a user-facing application.
-import { statName, statNameEnglish, statAbbr, isSecondary, RANGE_STEMS, WEAPON_SLOTS, fmtValue, isPct, HIDDEN, CLASS_NAMES, SLOT_NAMES, materials, itemName } from "./stats.js?v=8c1f136b43";
-import { slotPlural, matsHtml, stepsHtml, mysticCanFinish, tooltipRows, requestHash, parseRequestHash, savedList, savedHas, savedToggle, savedRemove, DEFAULT_CONVERTS, supportsSanctify, defaultSanctifyCap, DEFAULT_SANCTIFY_PRICE } from "./recipe.js?v=8c1f136b43";
+import { statName, statNameEnglish, statAbbr, isSecondary, RANGE_STEMS, WEAPON_SLOTS, fmtValue, isPct, HIDDEN, CLASS_NAMES, SLOT_NAMES, materials, itemName } from "./stats.js?v=1342cf3440";
+import { slotPlural, matsHtml, stepsHtml, mysticCanFinish, tooltipRows, requestHash, parseRequestHash, savedList, savedHas, savedToggle, savedRemove, DEFAULT_CONVERTS, supportsSanctify, defaultSanctifyCap, DEFAULT_SANCTIFY_PRICE } from "./recipe.js?v=1342cf3440";
 
-import { combo, hitHtml, readSettings, searchStarted, searchEnded } from "./ui.js?v=8c1f136b43";
+import { combo, hitHtml, readSettings, searchStarted, searchEnded } from "./ui.js?v=1342cf3440";
+import { ready as seasonsReady, defaultSeason } from "./seasons.js?v=1342cf3440";
 
 const $ = (id) => document.getElementById(id);
 // Forward the cache-busting version index.html stamped onto our own src= down to the worker, which forwards it
@@ -45,7 +46,7 @@ initRules();
 
 worker.onmessage = (e) => {
   const m = e.data;
-  if (m.type === "ready") { info = m.info; start(); }
+  if (m.type === "ready") { info = m.info; seasonsReady.then(start); }   // seasons.js sets the season box first
   else if (m.type === "stems") { const r = pending.get(m.key); if (r) { pending.delete(m.key); r({ stems: m.stems, max: m.max }); } }
   else if (m.type === "progress" || m.type === "done") { if (m.id === searchId) onResults(m.results, m.type === "done"); }
   else if (m.type === "error") { $("status").textContent = window.t('errorPrefix') + m.message; $("go").disabled = false; }
@@ -77,11 +78,11 @@ function syncContext() {
   $("sanctifyAvailable").hidden = !supportsSanctify(season);
   $("ctxText").textContent = window.t('seasonCtx', { s: season, m: $("hc").value === "1" ? window.t('hardcore') : window.t('softcore') });
   store.set("season", String(season));
+  store.set("season-default", String(defaultSeason()));   // lets the next visit tell "on the default" from "picked this season"
   store.set("hc", $("hc").value);
 }
 function initContext() {
-  const s = store.get("season"), h = store.get("hc");
-  if (s && +s > 0) $("season").value = s;
+  const h = store.get("hc");   // the season was restored by seasons.js (it follows the schedule)
   if (h === "0" || h === "1") $("hc").value = h;
   syncContext();
   $("season").addEventListener("input", syncContext);

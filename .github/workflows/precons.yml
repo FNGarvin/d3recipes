@@ -1,0 +1,167 @@
+# Generates the prepared lists (precons) for one season or a range, puts them where the site reads them, and redeploys the site.
+# Run it from the Actions tab ("Run workflow"). Each season and mode is its own job, side by side. When every job has finished, the
+# files are committed to main as web/premade_s<season>_<sc|hc>.json, web/seasons.json is updated to list them, the run's logs and
+# files are kept in a pre-release (precons-s41-2026-12-01, say), and the site is deployed.
+#
+# "start" is optional: it makes the (single) season the site's default from that moment on, e.g. 2026-12-13T19:00:00-05:00.
+# The schedule can also be edited by hand in web/seasons.json.
+name: Prepared lists
+
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Season, range or list: 41, 41..44 or 41,43"
+        required: true
+      modes:
+        description: Softcore, hardcore or both
+        type: choice
+        options: [both, softcore, hardcore]
+        default: both
+      start:
+        description: "Optional: make this season the site's default from (ISO time with zone, e.g. 2026-12-13T19:00:00-05:00)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# one run at a time: two runs committing seasons.json at once would race
+concurrency:
+  group: precons
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      seasons: ${{ steps.plan.outputs.seasons }}
+    steps:
+      - id: plan
+        env:
+          SEASONS: ${{ inputs.seasons }}
+          MODES: ${{ inputs.modes }}
+          START: ${{ inputs.start }}
+        run: |
+          node -e '
+            const raw = process.env.SEASONS.replace(/\s/g, "");
+            const seasons = new Set();
+            for (const part of raw.split(",")) {
+              const m = /^(\d+)(?:\.\.(\d+))?$/.exec(part);
+              if (!m) throw new Error(`cannot read the season "${part}" (use 41, 41..44 or 41,43)`);
+              const a = +m[1], b = m[2] ? +m[2] : a;
+              if (!(a >= 1 && b >= a && b - a < 20)) throw new Error(`bad range ${part}`);
+              for (let s = a; s <= b; s++) seasons.add(s);
+            }
+            const list = [...seasons].sort((x, y) => x - y);
+            const start = process.env.START.trim();
+            if (start && list.length !== 1) throw new Error("start needs exactly one season");
+            if (start && (!/(Z|[+-]\d\d:\d\d)$/.test(start) || !Number.isFinite(Date.parse(start)))) throw new Error(`start "${start}" needs a time with a zone, e.g. 2026-12-13T19:00:00-05:00`);
+            const modes = { both: ["sc", "hc"], softcore: ["sc"], hardcore: ["hc"] }[process.env.MODES];
+            const include = list.flatMap((season) => modes.map((mode) => ({ season, mode })));
+            const fs = require("fs");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\nseasons=${list.join(",")}\n`);
+            console.log("jobs:", include.map((j) => `S${j.season} ${j.mode}`).join(", "));
+          '
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: cargo build --release --bin precons
+        working-directory: core
+      - uses: actions/upload-artifact@v4
+        with:
+          name: precons-bin
+          path: core/target/release/precons
+          retention-days: 1
+
+  generate:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: S${{ matrix.season }} ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: precons-bin
+          path: bin
+      - name: Generate
+        run: |
+          chmod +x bin/precons
+          mkdir -p out
+          name=premade_s${{ matrix.season }}_${{ matrix.mode }}
+          hc=$([ "${{ matrix.mode }}" = hc ] && echo --hc || true)
+          # the per-row lines (cost, nodes, time, [HIT NODE BUDGET ...]) and the summary go to the log and to this page
+          set -o pipefail
+          bin/precons --season ${{ matrix.season }} $hc --toml builds.toml --staples staples.json --salvage \
+            --data web/data.json --threads "$(nproc)" --out "out/$name.json" 2>&1 | tee "out/$name.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lists-s${{ matrix.season }}-${{ matrix.mode }}
+          path: out/
+          retention-days: 7
+
+  publish:
+    needs: [plan, generate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commit the lists, create the release
+      actions: write    # start the site deploy (a push made with this token does not start other workflows by itself)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lists-*
+          path: out
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the lists in web/ and update seasons.json
+        env:
+          START: ${{ inputs.start }}
+          SEASONS: ${{ needs.plan.outputs.seasons }}
+        run: |
+          cp out/*.json web/
+          if [ -n "$START" ]; then node .github/scripts/update-seasons.mjs --start "$SEASONS" "$START"; else node .github/scripts/update-seasons.mjs; fi
+      # the file checks and every slot name the lists use; the wasm tests are already covered by the Test workflow
+      - run: node --test web/seasons.test.mjs web/i18n.test.mjs
+      - name: Commit and push
+        env:
+          SEASONS: ${{ needs.plan.outputs.seasons }}
+          MODES: ${{ inputs.modes }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898231+github-actions[bot]@users.noreply.github.com"
+          git add web/premade_s*_*.json web/seasons.json
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "Prepared lists: season ${SEASONS//,/, } ($MODES)" -m "Generated by the Prepared lists workflow, run ${{ github.run_number }}."
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Keep the logs and files in a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEASONS: ${{ needs.plan.outputs.seasons }}
+        run: |
+          first=${SEASONS%%,*}; last=${SEASONS##*,}
+          tag="precons-s$first$([ "$first" != "$last" ] && echo "-s$last")-$(date -u +%F)"
+          if gh release view "$tag" >/dev/null 2>&1; then tag="$tag-run${{ github.run_number }}"; fi
+          gh release create "$tag" out/* --prerelease --latest=false --target "$(git rev-parse HEAD)" \
+            --title "Prepared lists: season ${SEASONS//,/, } (${{ inputs.modes }})" \
+            --notes "Logs and files from the Prepared lists workflow, run ${{ github.run_number }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main

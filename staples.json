@@ -1,0 +1,86 @@
+{
+ "_note": "Staple definitions read by precons --staples (item ids and stats already resolved). Results are not stored here; each run rolls them for its season.",
+ "staples": [
+  {
+   "item": "Puzzle Ring",
+   "item_id": "b923ca61",
+   "note": "opens portals to a treasure room: an ancient gives a better map than a normal one; a primal is overkill",
+   "want": "ancient",
+   "label": "",
+   "hero_slot": "Ring",
+   "required_stats": []
+  },
+  {
+   "item": "Convention of Elements",
+   "item_id": "18dbf96a",
+   "note": "double crit socket",
+   "want": "primal",
+   "label": "",
+   "hero_slot": "Ring",
+   "required_stats": [
+    {
+     "text": "Critical Hit Chance",
+     "stem": "CriticalChance",
+     "name": "Critical Hit Chance"
+    },
+    {
+     "text": "Critical Hit Damage",
+     "stem": "CriticalD",
+     "name": "Critical Hit Damage"
+    }
+   ]
+  },
+  {
+   "item": "Squirt's Necklace",
+   "item_id": "46ca2869",
+   "note": "double crit socket",
+   "want": "primal",
+   "label": "",
+   "hero_slot": "Amulet",
+   "required_stats": [
+    {
+     "text": "Socket",
+     "stem": "Sockets",
+     "name": "Socket"
+    },
+    {
+     "text": "Critical Hit Chance",
+     "stem": "CriticalChance",
+     "name": "Critical Hit Chance"
+    },
+    {
+     "text": "Critical Hit Damage",
+     "stem": "CriticalD",
+     "name": "Critical Hit Damage"
+    }
+   ]
+  },
+  {
+   "item": "Enchanting Favor",
+   "item_id": "d25b448f",
+   "note": "Equip on Follower: your follower cannot die.",
+   "want": "any",
+   "label": "",
+   "hero_slot": "TemplarRelic",
+   "required_stats": []
+  },
+  {
+   "item": "Smoking Thurible",
+   "item_id": "e52324f8",
+   "note": "Equip on Follower: your follower cannot die.",
+   "want": "any",
+   "label": "",
+   "hero_slot": "EnchantressFocus",
+   "required_stats": []
+  },
+  {
+   "item": "Skeleton Key",
+   "item_id": "3a57a189",
+   "note": "Equip on Follower: your follower cannot die.",
+   "want": "any",
+   "label": "",
+   "hero_slot": "ScoundrelToken",
+   "required_stats": []
+  }
+ ]
+}

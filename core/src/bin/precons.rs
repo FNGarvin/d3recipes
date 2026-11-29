@@ -1,9 +1,9 @@
 // Copyright 2026 FNG. Use, modification and redistribution are permitted under the conditions in LICENSE:
 // credit the source, and visibly link to the site or repository if you use its outputs in a user-facing application.
 //! Prepared builds ("precons") on the same engine as custom search: reads the resolved rows (class, item, required / forced / Mystic
-//! stats per row) and writes the page's `premade_*.json`.
+//! stats per row) and writes the page's `premade_s<season>_<sc|hc>.json`. `--season` (default 40) is the season the hero is created in: it seeds every roll.
 //!
-//!     precons --resolved rows.json --out web/premade_sc.json [--hc] [--carry old.json] [--prices H,R,C,P] [--node-cap N]
+//!     precons --resolved rows.json --out web/premade_s40_sc.json [--season N] [--hc] [--carry old.json] [--prices H,R,C,P] [--node-cap N]
 //!             [--max-convert N] [--max-switch N] [--cost-switch N] [--no-craft-any] [--max-improve N] [--threads N] [--data web/data.json] [--no-mystic-check]
 //!
 //! A recipe ends on a natural primal carrying the row's required stats (a row naming exactly two stats and no third may carry one of
@@ -38,6 +38,7 @@ struct Opts {
     data: String,
     carry: Option<String>,
     hc: bool,
+    season: u32,
     prices: [u64; 4],
     node_cap: usize,
     max_convert: u32,
@@ -63,6 +64,7 @@ fn opts() -> Opts {
         data: concat!(env!("CARGO_MANIFEST_DIR"), "/../web/data.json").to_string(),
         carry: None,
         hc: false,
+        season: 40,
         prices: [100, 500, 75, 2500],
         node_cap: 20_000_000,
         max_convert: 255,
@@ -114,6 +116,7 @@ fn opts() -> Opts {
                 let v: Vec<u64> = val().split(',').map(|x| x.trim().parse().expect("--prices H,R,C,P")).collect();
                 o.prices = [v[0], v[1], v[2], v[3]];
             }
+            "--season" => o.season = val().parse().expect("--season N"),
             "--node-cap" => o.node_cap = val().parse().unwrap(),
             "--max-convert" => o.max_convert = val().parse().unwrap(),
             "--max-switch" => o.max_switch = val().parse().unwrap(),
@@ -177,7 +180,7 @@ fn query(t: &Task, o: &Opts, mystic: bool) -> Query {
     let min_match = if mystic { t.min_match } else { t.required.len() };
     // the smaller Mystic budget only where the Mystic has something to do (a row without a Mystic step gets the full budget)
     serde_json::from_value(json!({
-        "class": t.class, "slots": [t.slot], "items": t.items, "set_roots": true, "season": 40, "hardcore": o.hc, "eligible": true,
+        "class": t.class, "slots": [t.slot], "items": t.items, "set_roots": true, "season": o.season, "hardcore": o.hc, "eligible": true,
         "maxsteps": 100000, "max_primalize": o.max_improve, "max_convert": o.max_convert, "node_cap": o.node_cap, "fallback": mystic,
         "switch": (0..CLASSES.len()).filter(|&c| c != t.class).collect::<Vec<_>>(), "max_switch": o.max_switch, "cost_switch": o.cost_switch, "craft_any": o.craft_any,
         "cost_h": o.prices[0], "cost_r": o.prices[1], "cost_c": o.prices[2], "cost_p": o.prices[3],
@@ -343,7 +346,7 @@ fn par<T: Sync, R: Send>(threads: usize, data_json: &str, jobs: &[T], f: impl Fn
 /// One staple or salvage search: a natural primal (or ancient or better) with `required`, no Improve Legendary.
 fn simple_query(class: usize, slot: &str, items: &[u32], required: &[String], ancient: bool, o: &Opts) -> Query {
     serde_json::from_value(json!({
-        "class": class, "slots": [slot], "items": items, "set_roots": true, "season": 40, "hardcore": o.hc, "eligible": true,
+        "class": class, "slots": [slot], "items": items, "set_roots": true, "season": o.season, "hardcore": o.hc, "eligible": true,
         "maxsteps": 100000, "max_primalize": 0, "max_convert": o.max_convert, "node_cap": o.node_cap.min(3_000_000),
         // cube steps may be handed to other heroes; no `craft_any`, since every creating class is searched anyway and the cheapest kept
         "switch": (0..CLASSES.len()).filter(|&c| c != class).collect::<Vec<_>>(), "max_switch": o.max_switch, "cost_switch": o.cost_switch,
@@ -563,7 +566,7 @@ fn main() {
         eprintln!("  salvage: {} slots", out.len());
         json!(out.into_iter().map(|x| x.2).collect::<Vec<_>>())
     };
-    let out = json!({"season": 40, "hardcore": o.hc, "builds": builds, "staples": staples, "salvage": salvage});
+    let out = json!({"season": o.season, "hardcore": o.hc, "builds": builds, "staples": staples, "salvage": salvage});
     std::fs::write(&o.out, serde_json::to_string(&out).unwrap()).expect("--out");
     let capped = results.values().filter(|r| r.2).count();
     let dropped = results.values().filter(|r| r.3).count();

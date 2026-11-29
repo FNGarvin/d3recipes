@@ -51,7 +51,7 @@ Copy the block in `builds_template.toml`, fill in your collection of items (item
 
 | path | what |
 | --- | --- |
-| `web/` | the static site (`index.html`, `app.js`, `builds.js`, `recipe.js`, `stats.js`, `i18n.js`, `worker.js`, `icons/`), the game tables (`data.json`), the prepared recipes (`premade_sc.json`, `premade_hc.json`) and the compiled WebAssembly (`pkg/`) |
+| `web/` | the static site (`index.html`, `app.js`, `builds.js`, `recipe.js`, `stats.js`, `i18n.js`, `worker.js`, `icons/`), the game tables (`data.json`), the prepared recipes (`premade_s<season>_<sc|hc>.json`, listed in `seasons.json` with the default-season schedule) and the compiled WebAssembly (`pkg/`) |
 | `core/` | the Rust crate: model (`sim.rs`), search (`plan.rs`), table loading (`data.rs`), wasm interface (`lib.rs`) and tests |
 | `testdata/` | expected results used by the tests |
 | `docs/` | the README banner and demo |
