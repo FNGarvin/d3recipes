@@ -2,5 +2,5 @@
  "schedule": [
   {"season": 40, "from": null}
  ],
- "lists": {"sc": [40], "hc": [40]}
+ "lists": {"sc": [40,41], "hc": [40,41]}
 }
