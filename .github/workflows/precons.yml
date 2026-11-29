@@ -115,12 +115,15 @@ jobs:
     needs: [plan, generate]
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # commit the lists, create the release
-      actions: write    # start the site deploy (a push made with this token does not start other workflows by itself)
+      contents: write   # create the release (the push itself uses the deploy key)
     steps:
+      # The push goes over SSH with the repository's deploy key (secret PRECONS_DEPLOY_KEY): main's ruleset requires the
+      # "No wasm in pull requests" check, which only admins and deploy keys may bypass on a personal repository. A push made
+      # this way also starts the Test and Deploy site workflows, as any push does.
       - uses: actions/checkout@v4
         with:
           ref: main
+          ssh-key: ${{ secrets.PRECONS_DEPLOY_KEY }}
       - uses: actions/download-artifact@v4
         with:
           pattern: lists-*
@@ -161,7 +164,3 @@ jobs:
           gh release create "$tag" out/* --prerelease --latest=false --target "$(git rev-parse HEAD)" \
             --title "Prepared lists: season ${SEASONS//,/, } (${{ inputs.modes }})" \
             --notes "Logs and files from the Prepared lists workflow, run ${{ github.run_number }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Deploy the site
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --ref main
