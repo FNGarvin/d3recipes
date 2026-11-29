@@ -1,6 +1,7 @@
 {
  "schedule": [
-  {"season": 40, "from": null}
+  {"season": 40, "from": null},
+  {"season": 41, "from": "2026-12-13T19:00:00-06:00"}
  ],
  "lists": {"sc": [40,41], "hc": [40,41]}
 }
